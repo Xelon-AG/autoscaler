@@ -351,6 +351,7 @@ type fakeKubernetesService struct {
 	mu          sync.Mutex
 	pool        xelonsdk.KubernetesClusterNodePool
 	getErr      error
+	getCalls    int
 	create      func(*fakeKubernetesService) error
 	delete      func(*fakeKubernetesService, string) error
 	createCalls int
@@ -364,6 +365,7 @@ func newFakeKubernetesService(workers []xelonsdk.KubernetesClusterNode) *fakeKub
 func (service *fakeKubernetesService) GetNodePool(context.Context, string, string) (*xelonsdk.KubernetesClusterNodePool, *xelonsdk.Response, error) {
 	service.mu.Lock()
 	defer service.mu.Unlock()
+	service.getCalls++
 	if service.getErr != nil {
 		return nil, nil, service.getErr
 	}
@@ -426,7 +428,7 @@ func deployedWorkers(count int) []xelonsdk.KubernetesClusterNode {
 
 func testProvider(t *testing.T, service kubernetesService, minSize, maxSize int) *xelonCloudProvider {
 	t.Helper()
-	provider, err := newXelonCloudProvider(service, &Config{ClusterID: "cluster"}, "pool", minSize, maxSize, cloudprovider.NewResourceLimiter(map[string]int64{}, map[string]int64{}))
+	provider, err := newXelonCloudProvider(service, &Config{ClusterID: "cluster"}, "pool", minSize, maxSize, cloudprovider.NewResourceLimiter(map[string]int64{}, map[string]int64{}), 0)
 	if err != nil {
 		t.Fatal(err)
 	}

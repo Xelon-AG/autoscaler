@@ -72,9 +72,13 @@ type NodeGroup struct {
 
 	mutationMu sync.Mutex
 	pending    *pendingMutation
+	membership membershipObservation
 }
 
-func newNodeGroup(client kubernetesService, clusterID, poolID string, minSize, maxSize int) *NodeGroup {
+func newNodeGroup(client kubernetesService, clusterID, poolID string, minSize, maxSize int, scanInterval time.Duration) *NodeGroup {
+	if scanInterval <= 0 {
+		scanInterval = config.DefaultScanInterval
+	}
 	return &NodeGroup{
 		client:                client,
 		clusterID:             clusterID,
@@ -84,6 +88,7 @@ func newNodeGroup(client kubernetesService, clusterID, poolID string, minSize, m
 		requestTimeout:        defaultRequestTimeout,
 		pollInterval:          defaultPollInterval,
 		reconciliationTimeout: defaultReconciliationTimeout,
+		membership:            membershipObservation{maxAge: scanInterval},
 	}
 }
 
@@ -113,7 +118,7 @@ func (group *NodeGroup) IncreaseSize(delta int) error {
 	if err := group.resolvePending(); err != nil {
 		return err
 	}
-	baseline, err := group.fetchPublicSnapshot(context.Background())
+	baseline, err := group.observePreflight()
 	if err != nil {
 		return err
 	}
@@ -130,8 +135,10 @@ func (group *NodeGroup) IncreaseSize(delta int) error {
 	ctx, cancel := context.WithTimeout(context.Background(), group.reconciliationTimeout)
 	defer cancel()
 	requestCtx, requestCancel := context.WithTimeout(ctx, group.requestTimeout)
+	group.membership.beginWrite()
 	_, mutationErr := group.client.CreateNode(requestCtx, group.clusterID, group.poolID)
 	requestCancel()
+	group.membership.endWrite()
 	return group.reconcile(ctx, pending, mutationErr)
 }
 
@@ -155,7 +162,7 @@ func (group *NodeGroup) DeleteNodes(nodes []*apiv1.Node) error {
 	if err := group.resolvePending(); err != nil {
 		return err
 	}
-	baseline, err := group.fetchPublicSnapshot(context.Background())
+	baseline, err := group.observePreflight()
 	if err != nil {
 		return err
 	}
@@ -180,8 +187,10 @@ func (group *NodeGroup) DeleteNodes(nodes []*apiv1.Node) error {
 	ctx, cancel := context.WithTimeout(context.Background(), group.reconciliationTimeout)
 	defer cancel()
 	requestCtx, requestCancel := context.WithTimeout(ctx, group.requestTimeout)
+	group.membership.beginWrite()
 	_, mutationErr := group.client.DeleteNode(requestCtx, group.clusterID, selected.id)
 	requestCancel()
+	group.membership.endWrite()
 	return group.reconcile(ctx, pending, mutationErr)
 }
 
@@ -251,7 +260,10 @@ func (group *NodeGroup) fetchSnapshot(parent context.Context) (*poolSnapshot, er
 }
 
 func (group *NodeGroup) fetchPublicSnapshot(parent context.Context) (*poolSnapshot, error) {
-	snapshot, err := group.fetchSnapshot(parent)
+	return group.validatePublicSnapshot(group.fetchSnapshot(parent))
+}
+
+func (group *NodeGroup) validatePublicSnapshot(snapshot *poolSnapshot, err error) (*poolSnapshot, error) {
 	if err != nil {
 		return nil, err
 	}
@@ -265,13 +277,18 @@ func (group *NodeGroup) resolvePending() error {
 	if group.pending == nil {
 		return nil
 	}
+	read := group.membership.beginRead()
+	revision := group.membership.publicationRevision()
 	snapshot, err := group.fetchSnapshot(context.Background())
 	if err == nil {
 		if matched, _ := group.pending.matches(snapshot); matched {
 			group.pending = nil
+			group.membership.confirmMutation(snapshot, revision)
 			return nil
 		}
 	}
+	publicSnapshot, publicErr := group.validatePublicSnapshot(snapshot, err)
+	group.membership.finishRead(read, publicSnapshot, publicErr)
 	if err != nil {
 		return fmt.Errorf("Xelon worker pool %q has unresolved %s mutation; reconciliation read failed: %w", group.poolID, group.pending.kind, err)
 	}
@@ -283,11 +300,13 @@ func (group *NodeGroup) reconcile(ctx context.Context, pending *pendingMutation,
 	defer ticker.Stop()
 	var lastReadErr error
 	for {
+		revision := group.membership.publicationRevision()
 		snapshot, err := group.fetchSnapshot(ctx)
 		if err == nil {
 			matched, matchErr := pending.matches(snapshot)
 			if matched {
 				group.pending = nil
+				group.membership.confirmMutation(snapshot, revision)
 				return nil
 			}
 			lastReadErr = matchErr

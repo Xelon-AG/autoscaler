@@ -23,6 +23,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"time"
 
 	xelonsdk "github.com/Xelon-AG/xelon-sdk-go/xelon"
 	apiv1 "k8s.io/api/core/v1"
@@ -48,8 +49,8 @@ type xelonCloudProvider struct {
 	resourceLimiter *cloudprovider.ResourceLimiter
 }
 
-func newXelonCloudProvider(client kubernetesService, config *Config, poolID string, minSize, maxSize int, limiter *cloudprovider.ResourceLimiter) (*xelonCloudProvider, error) {
-	group := newNodeGroup(client, config.ClusterID, poolID, minSize, maxSize)
+func newXelonCloudProvider(client kubernetesService, config *Config, poolID string, minSize, maxSize int, limiter *cloudprovider.ResourceLimiter, scanInterval time.Duration) (*xelonCloudProvider, error) {
+	group := newNodeGroup(client, config.ClusterID, poolID, minSize, maxSize, scanInterval)
 	snapshot, err := group.fetchPublicSnapshot(context.Background())
 	if err != nil {
 		return nil, fmt.Errorf("validate configured XKS worker pool: %w", err)
@@ -57,6 +58,7 @@ func newXelonCloudProvider(client kubernetesService, config *Config, poolID stri
 	if snapshot.targetSize < minSize || snapshot.targetSize > maxSize {
 		return nil, fmt.Errorf("configured XKS worker pool target %d is outside bounds %d:%d", snapshot.targetSize, minSize, maxSize)
 	}
+	group.membership.initialize(snapshot)
 	return &xelonCloudProvider{nodeGroup: group, resourceLimiter: limiter}, nil
 }
 
@@ -74,7 +76,7 @@ func (provider *xelonCloudProvider) NodeGroupForNode(node *apiv1.Node) (cloudpro
 	if err != nil {
 		return nil, fmt.Errorf("parse provider ID for Kubernetes node %q: %w", node.Name, err)
 	}
-	snapshot, err := provider.nodeGroup.fetchPublicSnapshot(context.Background())
+	snapshot, err := provider.nodeGroup.membershipSnapshot(localVMID)
 	if err != nil {
 		return nil, err
 	}
@@ -115,8 +117,7 @@ func (provider *xelonCloudProvider) GetNodeGpuConfig(*apiv1.Node) *cloudprovider
 func (provider *xelonCloudProvider) Cleanup() error { return nil }
 
 func (provider *xelonCloudProvider) Refresh() error {
-	_, err := provider.nodeGroup.fetchPublicSnapshot(context.Background())
-	return err
+	return provider.nodeGroup.refreshMembership()
 }
 
 // BuildXelon constructs the Xelon provider from one explicit --nodes entry.
@@ -155,7 +156,7 @@ func buildXelon(opts *coreoptions.AutoscalerOptions, discovery cloudprovider.Nod
 		clientOptions = append(clientOptions, xelonsdk.WithBaseURL(config.BaseURL))
 	}
 	client := xelonsdk.NewClient(config.Token, clientOptions...)
-	provider, err := newXelonCloudProvider(client.Kubernetes, config, spec.Name, spec.MinSize, spec.MaxSize, limiter)
+	provider, err := newXelonCloudProvider(client.Kubernetes, config, spec.Name, spec.MinSize, spec.MaxSize, limiter, opts.ScanInterval)
 	if err != nil {
 		return nil, err
 	}
