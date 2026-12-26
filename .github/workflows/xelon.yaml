@@ -44,7 +44,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@4b73464bb391d4059bd26b0524d20df3927bd417 # v6.3.0
         with:
-          go-version: '1.26'
+          go-version: '1.26.12'
           cache-dependency-path: cluster-autoscaler/go.sum
 
       - name: Test Xelon provider
@@ -56,11 +56,17 @@ jobs:
       - name: Vet Xelon provider
         run: go vet -tags xelon ./cloudprovider/xelon/...
 
+      - name: Test Xelon membership in the autoscaler core
+        run: go test -tags xelon ./core -run '^TestXelonMembership' -vet=atomic,bool,buildtags,directive,errorsas,ifaceassert,nilfunc,slog,stringintconv,tests
+
       - name: Build Xelon binary
         run: CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags xelon -o "${RUNNER_TEMP}/cluster-autoscaler-xelon" .
 
       - name: Validate deployment manifest schema
         run: go run github.com/yannh/kubeconform/cmd/kubeconform@v0.7.0 -strict -summary -kubernetes-version 1.35.0 cloudprovider/xelon/examples/cluster-autoscaler.yaml
 
-      - name: Build Xelon image
-        run: docker build --file cloudprovider/xelon/Dockerfile --build-arg XELON_REVISION="${GITHUB_SHA}" --tag cluster-autoscaler-xelon:ci .
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+
+      - name: Build Xelon images for amd64 and arm64
+        run: docker buildx build --platform linux/amd64,linux/arm64 --file cloudprovider/xelon/Dockerfile --build-arg XELON_REVISION="${GITHUB_SHA}" --output "type=oci,dest=${RUNNER_TEMP}/cluster-autoscaler-xelon.tar" .
