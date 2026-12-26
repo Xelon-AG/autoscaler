@@ -169,7 +169,7 @@ func assertV0Deployment(t *testing.T, deployment *appsv1.Deployment) {
 	}
 	for _, arg := range container.Args {
 		if strings.HasPrefix(arg, "--cloud-config") {
-			t.Errorf("recommended XKS manifest must use xelon-api-credentials environment variables, found %q", arg)
+			t.Errorf("recommended XKS manifest must use xelon-api-v2-credentials environment variables, found %q", arg)
 		}
 	}
 }
@@ -195,8 +195,8 @@ func assertXelonSecretEnvironment(t *testing.T, environment []corev1.EnvVar) {
 			t.Errorf("%s must come from a Secret", name)
 			continue
 		}
-		if env.ValueFrom.SecretKeyRef.Name != "xelon-api-credentials" {
-			t.Errorf("%s Secret=%q; want xelon-api-credentials", name, env.ValueFrom.SecretKeyRef.Name)
+		if env.ValueFrom.SecretKeyRef.Name != "xelon-api-v2-credentials" {
+			t.Errorf("%s Secret=%q; want xelon-api-v2-credentials", name, env.ValueFrom.SecretKeyRef.Name)
 		}
 		if env.ValueFrom.SecretKeyRef.Key != key {
 			t.Errorf("%s Secret key=%q; want %s", name, env.ValueFrom.SecretKeyRef.Key, key)

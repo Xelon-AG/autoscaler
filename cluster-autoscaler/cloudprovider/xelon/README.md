@@ -112,10 +112,10 @@ required; do not replace them with unrestricted regular expressions.
 
 ## Configure and deploy
 
-The recommended XKS deployment reuses the `xelon-api-credentials` Secret used
-by the [Xelon CCM chart](https://github.com/Xelon-AG/xelon-cloud-controller-manager/blob/main/charts/xelon-ccm/templates/secret.yaml).
+The recommended XKS deployment reuses the `xelon-api-v2-credentials` Secret
+provisioned by XKS.
 The example manifest does not create or own this Secret. It maps the existing
-CCM keys to the same environment variables used by CCM:
+keys to the following environment variables:
 
 | Secret key            | Environment variable          | Required value            |
 |-----------------------|-------------------------------|---------------------------|
@@ -128,24 +128,25 @@ Confirm that the Secret exists in `kube-system` and contains all four keys
 without printing their values:
 
 ```bash
-kubectl -n kube-system describe secret xelon-api-credentials
+kubectl -n kube-system describe secret xelon-api-v2-credentials
 ```
 
-The token must be authorized to read the configured XKS worker pool and create
-and delete its workers. Preserve the CCM-owned `cloudId` key when rotating or
-updating this shared Secret. Manage shared credentials through the existing
-XKS or CCM provisioning process; do not copy them into this manifest.
+The base URL must point to the HQ API v2 endpoint. The token must be authorized
+to read the configured XKS worker pool and create and delete its workers.
+Preserve the `cloudId` key when rotating or updating this XKS-managed Secret.
+Manage credentials through the existing XKS provisioning process; do not copy
+them into this manifest.
 
 If a standalone cluster does not already have the Secret, prepare four
 protected files named `baseUrl`, `clientId`, `kubernetesClusterId`, and `token`
 outside the source checkout, set their modes to `0600`, and create it once:
 
 ```bash
-kubectl -n kube-system create secret generic xelon-api-credentials \
-  --from-file=baseUrl=/secure/path/xelon-api-credentials/baseUrl \
-  --from-file=clientId=/secure/path/xelon-api-credentials/clientId \
-  --from-file=kubernetesClusterId=/secure/path/xelon-api-credentials/kubernetesClusterId \
-  --from-file=token=/secure/path/xelon-api-credentials/token
+kubectl -n kube-system create secret generic xelon-api-v2-credentials \
+  --from-file=baseUrl=/secure/path/xelon-api-v2-credentials/baseUrl \
+  --from-file=clientId=/secure/path/xelon-api-v2-credentials/clientId \
+  --from-file=kubernetesClusterId=/secure/path/xelon-api-v2-credentials/kubernetesClusterId \
+  --from-file=token=/secure/path/xelon-api-v2-credentials/token
 ```
 
 Do not commit the protected files. The Deployment receives these values only
@@ -293,7 +294,7 @@ the pool ID, or other manifest fields changed, reapply the complete previously
 reviewed tag-pinned manifest instead of relying only on `rollout undo`.
 
 To roll back shared credentials or Xelon configuration, restore the previous
-`xelon-api-credentials` values through the XKS or CCM process that owns the
+`xelon-api-v2-credentials` values through the XKS process that owns the
 Secret, then restart and verify the Deployment:
 
 ```bash
@@ -302,7 +303,7 @@ kubectl -n kube-system rollout status deployment/xelon-cluster-autoscaler
 ```
 
 To uninstall v0, delete only the manifest-owned resources. Do not delete the
-shared `xelon-api-credentials` Secret; Xelon CCM may still depend on it.
+XKS-managed `xelon-api-v2-credentials` Secret.
 
 ```bash
 kubectl delete -f cloudprovider/xelon/examples/cluster-autoscaler.yaml
