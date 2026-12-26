@@ -1,7 +1,7 @@
 # Xelon Cluster Autoscaler v0
 
-This is a thin Xelon-only integration based on Cluster Autoscaler `1.35.2` at
-upstream commit `2d42588803c71fe9b35dcd9e3669ac6bb550ca22`. It manages exactly one
+This is a thin Xelon-only integration based on Cluster Autoscaler `1.35.3` at
+upstream commit `59c62cc6d66b0125ab45746cc668b9a70896ff99`. It manages exactly one
 existing XKS worker pool through `xelon-sdk-go v1.14.4` and the modern
 `KubernetesService` methods `GetNodePool`, `CreateNode`, and `DeleteNode`.
 
@@ -57,10 +57,10 @@ Run from `cluster-autoscaler/` on a committed Xelon revision:
 docker buildx build \
   --platform linux/amd64 \
   --load \
-  --build-arg XELON_VERSION=1.35.2-xelon.2 \
+  --build-arg XELON_VERSION=1.35.3-xelon.0 \
   --build-arg XELON_REVISION="$(git rev-parse HEAD)" \
   --file cloudprovider/xelon/Dockerfile \
-  --tag xelonag/cluster-autoscaler-xelon:v1.35.2-xelon.2 \
+  --tag cluster-autoscaler-xelon:local \
   .
 ```
 
@@ -71,11 +71,11 @@ Verify the release, upstream CA version, and both source revisions:
 ```bash
 docker image inspect \
   --format '{{ index .Config.Labels "org.opencontainers.image.version" }} {{ index .Config.Labels "org.opencontainers.image.revision" }} {{ index .Config.Labels "io.xelon.cluster-autoscaler.upstream.version" }} {{ index .Config.Labels "io.xelon.cluster-autoscaler.upstream.revision" }}' \
-  xelonag/cluster-autoscaler-xelon:v1.35.2-xelon.2
+  cluster-autoscaler-xelon:local
 ```
 
 The expected upstream revision is
-`2d42588803c71fe9b35dcd9e3669ac6bb550ca22`.
+`59c62cc6d66b0125ab45746cc668b9a70896ff99`.
 
 ## Publish the image
 
