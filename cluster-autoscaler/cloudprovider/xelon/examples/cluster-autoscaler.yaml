@@ -1,4 +1,4 @@
-# This manifest reuses the existing xelon-api-credentials Secret documented in
+# This manifest reuses the existing xelon-api-v2-credentials Secret documented in
 # ../README.md. It does not create or own Xelon credentials.
 apiVersion: v1
 kind: ServiceAccount
@@ -140,7 +140,7 @@ spec:
       containers:
         - name: cluster-autoscaler
           # Published release image tags are immutable and match Git release tags.
-          image: xelonag/cluster-autoscaler-xelon:v1.35.2-xelon.2
+          image: xelonag/cluster-autoscaler-xelon:v1.35.3-xelon.0
           imagePullPolicy: IfNotPresent
           args:
             - --cloud-provider=xelon
@@ -156,22 +156,22 @@ spec:
             - name: XELON_BASE_URL
               valueFrom:
                 secretKeyRef:
-                  name: xelon-api-credentials
+                  name: xelon-api-v2-credentials
                   key: baseUrl
             - name: XELON_CLIENT_ID
               valueFrom:
                 secretKeyRef:
-                  name: xelon-api-credentials
+                  name: xelon-api-v2-credentials
                   key: clientId
             - name: XELON_KUBERNETES_CLUSTER_ID
               valueFrom:
                 secretKeyRef:
-                  name: xelon-api-credentials
+                  name: xelon-api-v2-credentials
                   key: kubernetesClusterId
             - name: XELON_TOKEN
               valueFrom:
                 secretKeyRef:
-                  name: xelon-api-credentials
+                  name: xelon-api-v2-credentials
                   key: token
           resources:
             requests:
